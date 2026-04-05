@@ -1,0 +1,83 @@
+services:
+  # ==========================================
+  # 1. MESSAGE BROKER
+  # ==========================================
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq_broker
+    ports:
+      - "5672:5672"   
+      - "15672:15672" 
+  # ==========================================
+  # 2. DATABASES (Database per Service)
+  # ==========================================
+  product-db:
+    image: mongo:latest
+    container_name: product_mongodb
+    ports:
+      - "27017:27017"
+
+  order-db:
+    image: postgres:15
+    container_name: order_postgres
+    environment:
+      POSTGRES_USER: order_user
+      POSTGRES_PASSWORD: order_password
+      POSTGRES_DB: order_db
+    ports:
+      - "5432:5432"
+
+  customer-db:
+    image: mongo:latest
+    container_name: customer_mongodb
+    ports:
+      - "27018:27017" 
+  # ==========================================
+  # 3. MICROSERVICES (Các ứng dụng của bạn)
+  # ==========================================
+  product-service:
+    build: ./product-service 
+    container_name: product_service
+    environment:
+      - PORT=3001
+      - MONGO_URI=mongodb://product-db:27017/product_db
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    depends_on:
+      - product-db
+      - rabbitmq
+
+  order-service:
+    build: ./order-service
+    container_name: order_service
+    environment:
+      - PORT=3002
+      - DB_HOST=order-db
+      - DB_USER=order_user
+      - DB_PASS=order_password
+      - DB_NAME=order_db
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    depends_on:
+      - order-db
+      - rabbitmq
+
+  customer-service:
+    build: ./customer-service
+    container_name: customer_service
+    environment:
+      - PORT=3003
+      - MONGO_URI=mongodb://customer-db:27017/customer_db
+    depends_on:
+      - customer-db
+
+  # ==========================================
+  # 4. API GATEWAY
+  # ==========================================
+  api-gateway:
+    build: ./api-gateway
+    container_name: api_gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      - product-service
+      - order-service
+      - customer-service
